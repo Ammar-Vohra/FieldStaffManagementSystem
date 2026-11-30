@@ -20,5 +20,7 @@ namespace FieldStaff.Application.Features.RolePermissions.Interfaces
             int roleId,
             int permissionId,
             int? deletedByUserId);
+
+
     }
 }

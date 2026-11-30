@@ -10,7 +10,7 @@ namespace FieldStaff.Application.Features.RolePermissions.Interfaces
     public interface IRolePermissionRepository
     {
         Task<List<RolePermission>> GetByRoleIdAsync(int roleId);
-
+        Task<RolePermission?> GetByIdAsync(int rolePermissionId);
         Task<List<RolePermission>> GetExistingAssignmentsAsync(
             int roleId,
             List<int> permissionIds);

@@ -3,6 +3,7 @@ using FieldStaff.API.Authorization.Attributes;
 using FieldStaff.Application.Features.UserPermissions.DTOs;
 using FieldStaff.Application.Features.Authorization.Interfaces;
 using FieldStaff.Application.Features.UserPermissions.Interfaces;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
 
@@ -10,18 +11,21 @@ namespace FieldStaff.API.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
+    [Authorize]
     public class UserPermissionsController : ControllerBase
     {
         private readonly IUserPermissionService _service;
         private readonly IPermissionAuthorizationService _permissionAuthorizationService;
 
-        public UserPermissionsController(IUserPermissionService service, IPermissionAuthorizationService permissionAuthorizationService)
+        public UserPermissionsController(
+            IUserPermissionService service,
+            IPermissionAuthorizationService permissionAuthorizationService)
         {
             _permissionAuthorizationService = permissionAuthorizationService;
             _service = service;
         }
 
-        // Get current logged-in User ID from JWT
+
         private int? GetCurrentUserId()
         {
             var userId = User.FindFirstValue(
@@ -33,8 +37,9 @@ namespace FieldStaff.API.Controllers
             return null;
         }
 
-        // POST: api/UserPermissions
+
         [HttpPost]
+        [HasPermission("USER_PERMISSION_MANAGE")]
         public async Task<IActionResult> Create(
             [FromBody] CreateUserPermissionRequestDto request)
         {
@@ -78,8 +83,8 @@ namespace FieldStaff.API.Controllers
         }
 
 
-        // GET: api/UserPermissions/{id}
         [HttpGet("{id}")]
+        [HasPermission("USER_PERMISSION_MANAGE")]
         public async Task<IActionResult> GetById(int id)
         {
             var result = await _service.GetByIdAsync(id);
@@ -93,8 +98,9 @@ namespace FieldStaff.API.Controllers
             return Ok(result);
         }
 
-        // GET: api/UserPermissions
+
         [HttpGet]
+        [HasPermission("USER_PERMISSION_MANAGE")]
         public async Task<IActionResult> GetAll()
         {
             var result = await _service.GetAllAsync();
@@ -102,8 +108,9 @@ namespace FieldStaff.API.Controllers
             return Ok(result);
         }
 
-        // GET: api/UserPermissions/user/2
+ 
         [HttpGet("user/{userId:int}")]
+        [HasPermission("USER_PERMISSION_MANAGE")]
         public async Task<IActionResult> GetByUserId(int userId)
         {
             try
@@ -118,8 +125,8 @@ namespace FieldStaff.API.Controllers
             }
         }
 
-        // PUT: api/UserPermissions/user/2
         [HttpPut("user/{userId:int}")]
+        [HasPermission("USER_PERMISSION_MANAGE")]
         public async Task<IActionResult> AssignBulk(
             int userId,
             [FromBody] BulkUserPermissionRequestDto request)
@@ -139,8 +146,9 @@ namespace FieldStaff.API.Controllers
             }
         }
 
-        // PUT: api/UserPermissions/{id}
+
         [HttpPut("{id}")]
+        [HasPermission("USER_PERMISSION_MANAGE")]
         public async Task<IActionResult> Update(
             int id,
             [FromBody] UpdateUserPermissionRequestDto request)
@@ -164,8 +172,9 @@ namespace FieldStaff.API.Controllers
             }
         }
 
-        // DELETE: api/UserPermissions/{id}
+    
         [HttpDelete("{id}")]
+        [HasPermission("USER_PERMISSION_MANAGE")]
         public async Task<IActionResult> Delete(int id)
         {
             var deleted = await _service.DeleteAsync(

@@ -1,8 +1,11 @@
-﻿using FieldStaff.Application.Features.Roles.DTOs;
+﻿
+using FieldStaff.API.Authorization.Attributes;
+using FieldStaff.Application.Features.Roles.DTOs;
 using FieldStaff.Application.Features.Roles.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
+
 namespace FieldStaff.API.Controllers
 {
     [Authorize]
@@ -12,69 +15,90 @@ namespace FieldStaff.API.Controllers
     {
         private readonly IRoleService _roleService;
 
+        public RoleController(IRoleService roleService)
+        {
+            _roleService = roleService;
+        }
+
         private int? GetCurrentUserIdSafe()
         {
             var userIdClaim = User?.FindFirst(ClaimTypes.NameIdentifier)?.Value
                               ?? User?.FindFirst("uid")?.Value;
 
             if (int.TryParse(userIdClaim, out int userId))
-            {
                 return userId;
-            }
 
             return null;
         }
 
-        public RoleController(IRoleService roleService)
-        {
-            _roleService = roleService;
-        }
-
+        // GET: api/Role/all
         [HttpGet("all")]
-        //[Authorize(Roles = "Manager")]
+        [HasPermission("ROLE_VIEW")]
         public async Task<IActionResult> GetAllRoles()
         {
             var roles = await _roleService.GetAllRolesAsync();
             return Ok(roles);
         }
 
-        [HttpGet("{id}")]
-        //[Authorize(Roles = "Manager")]
+        // GET: api/Role/{id}
+        [HttpGet("{id:int}")]
+        [HasPermission("ROLE_VIEW")]
         public async Task<IActionResult> GetRoleById(int id)
         {
             var role = await _roleService.GetRoleByIdAsync(id);
+
             if (role == null)
                 return NotFound();
 
             return Ok(role);
         }
 
+        // POST: api/Role
         [HttpPost]
-        //[Authorize(Roles = "Manager")]
-        public async Task<IActionResult> CreateRole([FromBody] CreateRoleRequestDto request)
+        [HasPermission("ROLE_CREATE")]
+        public async Task<IActionResult> CreateRole(
+            [FromBody] CreateRoleRequestDto request)
         {
             int? currentUserId = GetCurrentUserIdSafe();
-            var role = await _roleService.CreateRoleAsync(request, currentUserId);
+
+            var role = await _roleService.CreateRoleAsync(
+                request,
+                currentUserId);
+
             return Ok(role);
         }
 
-        [HttpPut("{id}")]
-        //[Authorize(Roles = "Manager")]
-        public async Task<IActionResult> UpdateRole(int id, [FromBody] UpdateRoleRequestDto request)
+        // PUT: api/Role/{id}
+        [HttpPut("{id:int}")]
+        [HasPermission("ROLE_UPDATE")]
+        public async Task<IActionResult> UpdateRole(
+            int id,
+            [FromBody] UpdateRoleRequestDto request)
         {
             int? currentUserId = GetCurrentUserIdSafe();
-            var role = await _roleService.UpdateRoleAsync(id, request, currentUserId);
+
+            var role = await _roleService.UpdateRoleAsync(
+                id,
+                request,
+                currentUserId);
+
             if (role == null)
                 return NotFound();
 
             return Ok(role);
         }
 
-        [HttpDelete("{id}")]
+        // DELETE: api/Role/{id}
+        [HttpDelete("{id:int}")]
+        [HasPermission("ROLE_DELETE")]
         public async Task<IActionResult> DeleteRole(int id)
         {
             int? currentUserId = GetCurrentUserIdSafe();
-            var result = await _roleService.DeleteRoleAsync(id, currentUserId);
+
+            var result = await _roleService.DeleteRoleAsync(
+                id,
+                currentUserId);
+
             if (!result)
                 return NotFound();
 

@@ -20,6 +20,7 @@ namespace FieldStaff.API.Controllers
             _userService = userService;
         }
 
+        // POST: api/User
         [HasPermission("USER_CREATE")]
         [HttpPost]
         public async Task<IActionResult> CreateUser(
@@ -44,15 +45,16 @@ namespace FieldStaff.API.Controllers
             }
         }
 
+        // GET: api/User/all
         [HasPermission("USER_VIEW")]
         [HttpGet("all")]
         public async Task<IActionResult> GetAllUsers()
         {
             var result = await _userService.GetAllUsersAsync();
-
             return Ok(result);
         }
 
+        // GET: api/User
         [HasPermission("USER_VIEW")]
         [HttpGet]
         public async Task<IActionResult> GetUsers(
@@ -61,18 +63,15 @@ namespace FieldStaff.API.Controllers
             try
             {
                 var result = await _userService.GetPagedUsersAsync(parameters);
-
                 return Ok(result);
             }
             catch (InvalidOperationException ex)
             {
-                return BadRequest(new
-                {
-                    message = ex.Message
-                });
+                return BadRequest(new { message = ex.Message });
             }
         }
 
+        // GET: api/User/{id}
         [HasPermission("USER_VIEW")]
         [HttpGet("{id:int}")]
         public async Task<IActionResult> GetUserById(int id)
@@ -81,15 +80,13 @@ namespace FieldStaff.API.Controllers
 
             if (result == null)
             {
-                return NotFound(new
-                {
-                    message = "User not found."
-                });
+                return NotFound(new { message = "User not found." });
             }
 
             return Ok(result);
         }
 
+        // PUT: api/User/{id}
         [HasPermission("USER_UPDATE")]
         [HttpPut("{id:int}")]
         public async Task<IActionResult> UpdateUser(
@@ -107,10 +104,7 @@ namespace FieldStaff.API.Controllers
 
                 if (result == null)
                 {
-                    return NotFound(new
-                    {
-                        message = "User not found."
-                    });
+                    return NotFound(new { message = "User not found." });
                 }
 
                 return Ok(result);
@@ -121,6 +115,7 @@ namespace FieldStaff.API.Controllers
             }
         }
 
+        // DELETE: api/User/{id}
         [HasPermission("USER_DELETE")]
         [HttpDelete("{id:int}")]
         public async Task<IActionResult> DeleteUser(int id)
@@ -133,16 +128,10 @@ namespace FieldStaff.API.Controllers
 
             if (!deleted)
             {
-                return NotFound(new
-                {
-                    message = "User not found."
-                });
+                return NotFound(new { message = "User not found." });
             }
 
-            return Ok(new
-            {
-                message = "User deleted successfully."
-            });
+            return Ok(new { message = "User deleted successfully." });
         }
 
         private int? GetCurrentUserId()
@@ -151,9 +140,7 @@ namespace FieldStaff.API.Controllers
                 ClaimTypes.NameIdentifier)?.Value;
 
             if (int.TryParse(userIdClaim, out int userId))
-            {
                 return userId;
-            }
 
             return null;
         }

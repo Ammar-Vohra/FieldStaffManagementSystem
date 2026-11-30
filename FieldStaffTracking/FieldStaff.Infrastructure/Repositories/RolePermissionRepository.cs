@@ -38,10 +38,21 @@ namespace FieldStaff.Infrastructure.Repositories
             List<int> permissionIds)
         {
             return await _context.RolePermissions
+                .IgnoreQueryFilters()
                 .Where(rp =>
                     rp.RoleId == roleId &&
                     permissionIds.Contains(rp.PermissionId))
                 .ToListAsync();
+        }
+
+        public async Task<RolePermission?> GetByIdAsync(int rolePermissionId)
+        {
+            return await _context.RolePermissions
+                .Include(rp => rp.Permission)
+                .FirstOrDefaultAsync(rp =>
+                    rp.RolePermissionId == rolePermissionId &&
+                    !rp.IsDeleted &&
+                    rp.IsActive);
         }
 
         public async Task AddRangeAsync(List<RolePermission> rolePermissions)

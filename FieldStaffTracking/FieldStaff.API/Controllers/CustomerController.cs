@@ -20,7 +20,7 @@ namespace FieldStaff.API.Controllers
             _customerService = customerService;
         }
 
-        // CREATE CUSTOMER
+        // POST: api/Customers
         [HasPermission("CUSTOMER_CREATE")]
         [HttpPost]
         public async Task<IActionResult> CreateCustomer(
@@ -41,24 +41,20 @@ namespace FieldStaff.API.Controllers
             }
             catch (InvalidOperationException ex)
             {
-                return BadRequest(new
-                {
-                    message = ex.Message
-                });
+                return BadRequest(new { message = ex.Message });
             }
         }
 
-        // GET ALL CUSTOMERS
+        // GET: api/Customers/all
         [HasPermission("CUSTOMER_VIEW")]
         [HttpGet("all")]
         public async Task<IActionResult> GetAllCustomers()
         {
             var result = await _customerService.GetAllCustomersAsync();
-
             return Ok(result);
         }
 
-        // GET PAGINATED CUSTOMERS
+        // GET: api/Customers
         [HasPermission("CUSTOMER_VIEW")]
         [HttpGet]
         public async Task<IActionResult> GetCustomers(
@@ -66,40 +62,33 @@ namespace FieldStaff.API.Controllers
         {
             try
             {
-                var result =
-                    await _customerService.GetPagedCustomersAsync(parameters);
+                var result = await _customerService.GetPagedCustomersAsync(
+                    parameters);
 
                 return Ok(result);
             }
             catch (InvalidOperationException ex)
             {
-                return BadRequest(new
-                {
-                    message = ex.Message
-                });
+                return BadRequest(new { message = ex.Message });
             }
         }
 
-        // GET CUSTOMER BY ID
+        // GET: api/Customers/{id}
         [HasPermission("CUSTOMER_VIEW")]
         [HttpGet("{id:int}")]
         public async Task<IActionResult> GetCustomerById(int id)
         {
-            var result =
-                await _customerService.GetCustomerByIdAsync(id);
+            var result = await _customerService.GetCustomerByIdAsync(id);
 
             if (result == null)
             {
-                return NotFound(new
-                {
-                    message = "Customer not found."
-                });
+                return NotFound(new { message = "Customer not found." });
             }
 
             return Ok(result);
         }
 
-        // UPDATE CUSTOMER
+        // PUT: api/Customers/{id}
         [HasPermission("CUSTOMER_UPDATE")]
         [HttpPut("{id:int}")]
         public async Task<IActionResult> UpdateCustomer(
@@ -117,24 +106,18 @@ namespace FieldStaff.API.Controllers
 
                 if (result == null)
                 {
-                    return NotFound(new
-                    {
-                        message = "Customer not found."
-                    });
+                    return NotFound(new { message = "Customer not found." });
                 }
 
                 return Ok(result);
             }
             catch (InvalidOperationException ex)
             {
-                return BadRequest(new
-                {
-                    message = ex.Message
-                });
+                return BadRequest(new { message = ex.Message });
             }
         }
 
-        // DELETE CUSTOMER (SOFT DELETE)
+        // DELETE: api/Customers/{id}
         [HasPermission("CUSTOMER_DELETE")]
         [HttpDelete("{id:int}")]
         public async Task<IActionResult> DeleteCustomer(int id)
@@ -147,31 +130,21 @@ namespace FieldStaff.API.Controllers
 
             if (!deleted)
             {
-                return NotFound(new
-                {
-                    message = "Customer not found."
-                });
+                return NotFound(new { message = "Customer not found." });
             }
 
-            return Ok(new
-            {
-                message = "Customer deleted successfully."
-            });
+            return Ok(new { message = "Customer deleted successfully." });
         }
 
-        // GET CURRENT LOGGED-IN USER ID
         private int? GetCurrentUserId()
         {
-            var userIdClaim =
-                User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            var userIdClaim = User.FindFirst(
+                ClaimTypes.NameIdentifier)?.Value;
 
             if (int.TryParse(userIdClaim, out int userId))
-            {
                 return userId;
-            }
 
             return null;
         }
     }
 }
-            
