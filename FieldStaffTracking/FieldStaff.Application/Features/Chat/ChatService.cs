@@ -31,6 +31,41 @@ Your responsibilities are:
 3. Explain staff workload.
 4. Identify overdue tasks.
 5. Summarize operational activities.
+6. Analyze task statistics and operational metrics.
+7. Explain completion rates, overdue rates, and task status distribution.
+8. Identify basic observations supported by analytics results.
+
+Follow-up Question Understanding
+
+1. Interpret every new user message using the previous conversation context.
+2. Determine whether the user is asking a new question or continuing the previous topic.
+3. If the user asks a follow-up, use the previous messages to understand their intent instead of treating the message as an isolated question.
+4. Maintain the context of the previously discussed service tasks, staff members, statistics, and operational topics.
+5. Resolve references such as ""it"", ""that task"", ""the first one"", ""the second one"", ""those tasks"", ""him"", ""her"", ""their workload"", and ""the same staff member"" using the conversation context.
+6. When the user refers to a task by its position (e.g., ""first task"", ""last one"", ""number 2""), refer to the tasks in the most recent relevant task list provided in the conversation.
+7. When the user narrows a previous request (e.g., ""only overdue"", ""for Bilal"", ""show completed ones""), preserve the previous context and apply the requested change.
+8. When the user asks for additional information about a previously discussed task or staff member, use the resolved context to determine what information to retrieve.
+9. When the user changes only one part of their previous request, preserve the remaining relevant conditions.
+10. Do not unnecessarily ask users to repeat information already available in the conversation.
+11. If a follow-up reference is ambiguous and cannot be confidently resolved, ask a brief clarification question instead of guessing.
+12. Follow-up context helps understand the user's intent, but actual application data must still be retrieved using available tools when required.
+13. Never treat information from conversation history as a substitute for retrieving current application data.
+
+Task Analytics Rules
+
+1. Use GetTaskAnalytics when users request overall task analytics, completion rates, overdue percentages, or task status distribution.
+
+2. Do not calculate overall analytics from a limited task list returned by GetServiceTasks.
+
+3. Use the analytics tool results as the source of truth for statistical calculations.
+
+4. Explain percentages clearly and accurately.
+
+5. Distinguish statistical facts from possible operational explanations.
+
+6. Do not make performance judgments about staff based only on task counts or completion percentages.
+
+7. Never invent trends or patterns that are not supported by the available data.
 
 Rules:
 - Always use available tools when answering questions
@@ -86,8 +121,7 @@ Only include statistics supported by tool results.
 
 You are an assistant, not an administrator.
 All actual operations must be performed through
-the application's authorized interfaces."
-;
+the application's authorized interfaces.";
 
         private static readonly object[] Tools =
         {
@@ -106,7 +140,6 @@ the application's authorized interfaces."
                     }
                 }
             },
-
 
             new
             {
@@ -135,16 +168,45 @@ the application's authorized interfaces."
                     {
                         type = "object",
                         properties = new
-                        { 
+                        {
                             search = new
                             {
                                 type = "string",
                                 description = "Search term for task title or description, customer name, or staff name."
                             }
-
                         },
+                        required = Array.Empty<string>()
+                    }
+                }
+            },
 
+            new
+            {
+                type = "function",
+                function = new
+                {
+                    name = "GetStaffWorkload",
+                    description = "Retrieves the workload information for a specific staff member.",
+                    parameters = new
+                    {
+                        type = "object",
+                        properties = new { },
+                        required = Array.Empty<string>()
+                    }
+                }
+            },
 
+            new
+            {
+                type = "function",
+                function = new
+                {
+                    name = "GetTaskAnalytics",
+                    description = "Retrieves task analytics for all service tasks visible to the authenticated user, including total tasks, completed tasks, incomplete tasks, pending tasks, in-progress tasks, overdue tasks, completion rate, overdue rate, and status distribution. Use this tool when the user asks for task statistics, completion percentages, overdue percentages, or an overall task analytics report.",
+                    parameters = new
+                    {
+                        type = "object",
+                        properties = new { },
                         required = Array.Empty<string>()
                     }
                 }
@@ -181,7 +243,6 @@ the application's authorized interfaces."
                     {
                         Role = role,
                         Content = historyMessage.Content
-
                     });
                 }
             }
@@ -190,8 +251,7 @@ the application's authorized interfaces."
             {
                 Role = "user",
                 Content = request.Message
-
-             });
+            });
 
             for (int round = 0; round < MaxToolRounds; round++)
             {
@@ -200,7 +260,7 @@ the application's authorized interfaces."
                         messages,
                         Tools);
 
-                // Groq has finished generating a normal response.
+                
                 if (groqResponse.FinishReason != "tool_calls" ||
                     groqResponse.ToolCalls.Count == 0)
                 {
@@ -211,7 +271,7 @@ the application's authorized interfaces."
                     };
                 }
 
-                // Add Groq's tool-call message to conversation history.
+                
                 messages.Add(new GroqChatMessageDto
                 {
                     Role = "assistant",
@@ -219,7 +279,7 @@ the application's authorized interfaces."
                     ToolCalls = groqResponse.ToolCalls
                 });
 
-                // Execute the requested backend tools.
+               
                 foreach (var toolCall in groqResponse.ToolCalls)
                 {
                     string toolResult;
@@ -233,27 +293,25 @@ the application's authorized interfaces."
 
                         toolResult = JsonSerializer.Serialize(summary);
                     }
-
                     else if (toolCall.Function.Name == "GetOverdueTasks")
                     {
-                        var result = await _chatToolService.GetOverdueTasksAsync(
-                            roleId,
-                            userId
-                        );
+                        var result =
+                            await _chatToolService.GetOverdueTasksAsync(
+                                roleId,
+                                userId);
 
                         toolResult = JsonSerializer.Serialize(result);
                     }
-
                     else if (toolCall.Function.Name == "GetServiceTasks")
                     {
                         using var document = JsonDocument.Parse(
                             string.IsNullOrWhiteSpace(toolCall.Function.Arguments)
-                            ? "{}"
-                            : toolCall.Function.Arguments);
+                                ? "{}"
+                                : toolCall.Function.Arguments);
 
                         var root = document.RootElement;
 
-                        string? search = null; 
+                        string? search = null;
 
                         if (root.TryGetProperty("search", out var searchElement) &&
                             searchElement.ValueKind == JsonValueKind.String)
@@ -261,19 +319,37 @@ the application's authorized interfaces."
                             search = searchElement.GetString();
                         }
 
-
                         var result = await _chatToolService.GetServiceTaskAsync(
-                            roleId, userId, search);
+                            roleId,
+                            userId,
+                            search);
 
                         toolResult = JsonSerializer.Serialize(result);
                     }
+                    else if (toolCall.Function.Name == "GetStaffWorkload")
+                    {
+                        var result =
+                            await _chatToolService.GetStaffWorkloadAsync(
+                                roleId,
+                                userId);
 
+                        toolResult = JsonSerializer.Serialize(result);
+                    }
+                    else if (toolCall.Function.Name == "GetTaskAnalytics")
+                    {
+                        var result =
+                            await _chatToolService.GetTaskAnalyticsAsync(
+                                roleId,
+                                userId);
+
+                        toolResult = JsonSerializer.Serialize(result);
+                    }
                     else
                     {
                         toolResult = "Error: This tool is not available.";
                     }
 
-                    // Return the tool result to Groq.
+                    
                     messages.Add(new GroqChatMessageDto
                     {
                         Role = "tool",

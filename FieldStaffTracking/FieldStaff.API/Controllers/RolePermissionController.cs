@@ -1,4 +1,5 @@
-﻿using FieldStaff.Application.Features.RolePermissions.DTOs;
+﻿using FieldStaff.API.Authorization.Attributes;
+using FieldStaff.Application.Features.RolePermissions.DTOs;
 using FieldStaff.Application.Features.RolePermissions.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -61,6 +62,43 @@ namespace FieldStaff.API.Controllers
 
             return Ok(result);
         }
+
+        
+        [HasPermission("PERMISSION_UPDATE")]
+        [HttpPut("{rolePermissionId:int}")]
+        public async Task<IActionResult> UpdatePermission(
+            int rolePermissionId,
+            [FromBody] UpdateRolePermissionStatusRequestDto request)
+        {
+            try
+            {
+                int? updatedByUserId = GetCurrentUserId();
+
+                var result = await _rolePermissionService.RestoreAsync(
+                    rolePermissionId,
+                    updatedByUserId);
+
+                if (result == null)
+                {
+                    return NotFound(new
+                    {
+                        message = "Role permission assignment not found."
+                    });
+                }
+
+                return Ok(result);
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(new { message = ex.Message });
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+
 
         [HttpDelete("{roleId}/{permissionId}")]
         public async Task<IActionResult> RemovePermission(

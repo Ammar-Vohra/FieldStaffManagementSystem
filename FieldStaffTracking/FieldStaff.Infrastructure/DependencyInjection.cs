@@ -1,12 +1,18 @@
 ﻿using FieldStaff.Application.Features;
+using FieldStaff.Application.Features.Analytics;
+using FieldStaff.Application.Features.Analytics.Interfaces;
 using FieldStaff.Application.Features.Auth;
 using FieldStaff.Application.Features.Auth.Interfaces;
 using FieldStaff.Application.Features.Authorization;
 using FieldStaff.Application.Features.Authorization.Interfaces;
 using FieldStaff.Application.Features.Authorization.Services;
+using FieldStaff.Application.Features.Chat;
+using FieldStaff.Application.Features.Chat.Interfaces;
 using FieldStaff.Application.Features.Customers;
 using FieldStaff.Application.Features.Customers.Interfaces;
 using FieldStaff.Application.Features.Customers.Services;
+using FieldStaff.Application.Features.Dashboard;
+using FieldStaff.Application.Features.Dashboard.Interfaces;
 using FieldStaff.Application.Features.Menus;
 using FieldStaff.Application.Features.Menus.Interfaces;
 using FieldStaff.Application.Features.Permissions;
@@ -17,34 +23,30 @@ using FieldStaff.Application.Features.RolePermissions;
 using FieldStaff.Application.Features.RolePermissions.Interfaces;
 using FieldStaff.Application.Features.Roles;
 using FieldStaff.Application.Features.Roles.Interfaces;
+using FieldStaff.Application.Features.ServiceTasks;
+using FieldStaff.Application.Features.ServiceTasks.Interfaces;
+using FieldStaff.Application.Features.TaskAssignmentHistories;
+using FieldStaff.Application.Features.TaskAssignmentHistories.Interfaces;
 using FieldStaff.Application.Features.TaskPriorities;
 using FieldStaff.Application.Features.TaskPriorities.Interfaces;
 using FieldStaff.Application.Features.TaskStatuses;
 using FieldStaff.Application.Features.TaskStatuses.Interfaces;
 using FieldStaff.Application.Features.TaskStatusHistories;
 using FieldStaff.Application.Features.TaskStatusHistories.Interfaces;
-using FieldStaff.Application.Features.TaskAssignmentHistories;
-using FieldStaff.Application.Features.TaskAssignmentHistories.Interfaces;
 using FieldStaff.Application.Features.UserPermissions;
 using FieldStaff.Application.Features.UserPermissions.Interfaces;
 using FieldStaff.Application.Features.UserPermissions.Services;
 using FieldStaff.Application.Features.Users;
 using FieldStaff.Application.Features.Users.Interfaces;
-using FieldStaff.Application.Features.Dashboard;
-using FieldStaff.Application.Features.Dashboard.Interfaces;
-using FieldStaff.Application.Features.ServiceTasks;
-using FieldStaff.Application.Features.ServiceTasks.Interfaces;
 using FieldStaff.Application.Services;
-using FieldStaff.Application.Features.Chat.Interfaces;
-using FieldStaff.Application.Features.Chat;
 using FieldStaff.Infrastructure.ExternalServices.Groq;
 using FieldStaff.Infrastructure.Persistence;
 using FieldStaff.Infrastructure.Persistence.Repositories;
 using FieldStaff.Infrastructure.Repositories;
+using FieldStaff.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using FieldStaff.Infrastructure.Services;
 
 namespace FieldStaff.Infrastructure
 {
@@ -106,6 +108,7 @@ namespace FieldStaff.Infrastructure
             services.AddScoped<IChatService, ChatService>();
             services.AddHttpClient<IGroqChatClient, GroqChatClient>();
             services.AddScoped<IChatToolService, ChatToolService>();
+            services.AddScoped<IAnalyticsService, AnalyticsService>();
 
 
 

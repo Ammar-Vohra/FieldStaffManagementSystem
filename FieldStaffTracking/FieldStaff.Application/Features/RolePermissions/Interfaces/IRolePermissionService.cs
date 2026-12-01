@@ -10,9 +10,12 @@ namespace FieldStaff.Application.Features.RolePermissions.Interfaces
     public interface IRolePermissionService
     {
         Task<RolePermissionsResponseDto> AssignPermissionsToRoleAsync(
-    int roleId,
-    AssignRolePermissionsRequestDto request,
-    int? addedByUserId);
+            int roleId,
+            AssignRolePermissionsRequestDto request,
+            int? addedByUserId);
+
+        Task<RolePermissionResponseDto?> RestoreAsync(int rolePermissionId, int? updatedByUserId);
+
 
         Task<RolePermissionsResponseDto?> GetPermissionsByRoleIdAsync(int roleId);
 

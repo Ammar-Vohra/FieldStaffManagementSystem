@@ -103,6 +103,56 @@ namespace FieldStaff.Application.Features.RolePermissions
             return (await GetPermissionsByRoleIdAsync(roleId))!;
         }
 
+        public async Task<RolePermissionResponseDto?> RestoreAsync(int rolePermissionId, int? updatedByUserId)
+        {
+            var assignment = await _rolePermissionRepository
+                .GetByIdAsync(rolePermissionId);
+
+            if (assignment == null)
+                return null;
+
+            // Already active and not deleted
+            if (assignment.IsActive && !assignment.IsDeleted)
+                throw new InvalidOperationException(
+                    "Role permission assignment is already active.");
+
+            var role = await _roleRepository.GetRoleByIdAsync(
+                assignment.RoleId);
+
+            if (role == null || role.IsDeleted)
+                throw new KeyNotFoundException("Role not found.");
+
+            if (!role.IsActive)
+                throw new InvalidOperationException(
+                    "Cannot restore a permission assignment for an inactive role.");
+
+            if (assignment.Permission == null ||
+                !assignment.Permission.IsActive ||
+                assignment.Permission.IsDeleted)
+            {
+                throw new InvalidOperationException(
+                    "Cannot restore an inactive or deleted permission.");
+            }
+
+            // Restore
+            assignment.IsActive = true;
+            assignment.IsDeleted = false;
+            assignment.UpdatedBy = updatedByUserId;
+            assignment.UpdatedAt = DateTime.UtcNow;
+
+            await _rolePermissionRepository.SaveChangesAsync();
+
+            return new RolePermissionResponseDto
+            {
+                RolePermissionId = assignment.RolePermissionId,
+                RoleId = assignment.RoleId,
+                PermissionId = assignment.PermissionId,
+                PermissionName = assignment.Permission.PermissionName,
+                PermissionCode = assignment.Permission.PermissionCode,
+                IsActive = assignment.IsActive
+            };
+        }
+
         public async Task<RolePermissionsResponseDto?> GetPermissionsByRoleIdAsync(
             int roleId)
         {

@@ -39,6 +39,7 @@ namespace FieldStaff.Infrastructure.Repositories
             return await _context.TaskStatuses
                 .FirstOrDefaultAsync(x =>
                     x.TaskStatusCode == taskStatusCode &&
+                    x.IsActive &&
                     !x.IsDeleted);
         }
 
