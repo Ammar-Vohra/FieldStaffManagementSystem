@@ -216,5 +216,11 @@ namespace FieldStaff.Application.Features.Chat
         {
             return await _analyticsService.GetTaskAnalyticsAsync(roleId, userId);
         }
+
+        public async Task<List<StaffAnalyticsDto>> GetStaffAnalyticsAsync(int roleId, int userId)
+        {
+            return await _analyticsService.GetStaffAnalyticsAsync(roleId, userId);
+        }
+
     }
 }

@@ -1,9 +1,4 @@
 ﻿using FieldStaff.Application.Features.Analytics.DTOs;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace FieldStaff.Application.Features.Chat.Interfaces
 {
@@ -17,6 +12,8 @@ namespace FieldStaff.Application.Features.Chat.Interfaces
         Task<object?> GetStaffWorkloadAsync(int roleId, int userId);
 
         Task<TaskStatusAnalyticsResponseDto> GetTaskAnalyticsAsync(int roleId, int userId);
+        Task<List<StaffAnalyticsDto>> GetStaffAnalyticsAsync(int roleId, int userId);
+            
 
 
 

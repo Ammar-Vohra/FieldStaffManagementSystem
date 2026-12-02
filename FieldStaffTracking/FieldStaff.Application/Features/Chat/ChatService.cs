@@ -1,5 +1,5 @@
-﻿
-using System.Text.Json;
+﻿using System.Text.Json;
+using FieldStaff.Application.Features.Analytics.DTOs;
 using FieldStaff.Application.Features.Chat.DTOs;
 using FieldStaff.Application.Features.Chat.Interfaces;
 
@@ -67,6 +67,19 @@ Task Analytics Rules
 
 7. Never invent trends or patterns that are not supported by the available data.
 
+8. Use GetStaffAnalytics when users compare workload, completion rates, or overdue tasks across staff members.
+
+9. Do not use GetTaskAnalytics to compare individual staff members.
+
+10. Base staff comparisons only on the results returned
+    by GetStaffAnalytics.
+
+11. Do not judge staff performance based only on task counts.
+    Consider workload and task status distribution.
+
+12. If two or more staff members have equal values,
+    acknowledge the tie instead of arbitrarily selecting one.
+
 Rules:
 - Always use available tools when answering questions
   that require actual application data.
@@ -80,6 +93,18 @@ Rules:
   authorized access.
 - If information is unavailable, clearly explain that.
 - Present responses in simple, professional language.
+
+Field Staff Data Access Rules:
+
+1. Field Staff users can only view their own assigned tasks.
+2. If a Field Staff user asks for another staff member's tasks,
+   do not attempt to retrieve or disclose that staff member's data.
+3. Politely explain that they are only authorized to access
+   their own tasks.
+4. Never treat a staff member's name mentioned in a message
+   as permission to access that person's data.
+5. These restrictions apply to all task queries, including
+   completed, pending, in-progress, and overdue tasks.
 
 Response Formatting Rules:
 - Never use Markdown tables.
@@ -210,8 +235,27 @@ the application's authorized interfaces.";
                         required = Array.Empty<string>()
                     }
                 }
+            },
+
+
+            new
+            {
+                type = "function",
+                function = new
+                {
+                    name = "GetStaffAnalytics",
+                    description = "Retrieves comparative analytics for all active field staff members visible to the authenticated Admin or Supervisor. Includes each staff member's total tasks, pending tasks, in-progress tasks, completed tasks, overdue tasks, and completion rate. Use this tool when users compare staff workloads, task completion, or overdue tasks across staff members..",
+                    parameters = new
+                    {
+                        type = "object",
+                        properties = new { },
+                        required = Array.Empty<string>()
+                    }
+                }
             }
         };
+
+
 
         public async Task<ChatResponseDto> SendMessageAsync(
             ChatRequestDto request,
@@ -253,6 +297,8 @@ the application's authorized interfaces.";
                 Content = request.Message
             });
 
+            ChatChartDto? chart = null;
+
             for (int round = 0; round < MaxToolRounds; round++)
             {
                 var groqResponse =
@@ -260,18 +306,20 @@ the application's authorized interfaces.";
                         messages,
                         Tools);
 
-                
+
                 if (groqResponse.FinishReason != "tool_calls" ||
                     groqResponse.ToolCalls.Count == 0)
                 {
                     return new ChatResponseDto
                     {
                         Reply = groqResponse.Content
-                            ?? "I couldn't generate a response."
+                            ?? "I couldn't generate a response.",
+
+                        Chart = chart
                     };
                 }
 
-                
+
                 messages.Add(new GroqChatMessageDto
                 {
                     Role = "assistant",
@@ -279,7 +327,8 @@ the application's authorized interfaces.";
                     ToolCalls = groqResponse.ToolCalls
                 });
 
-               
+
+
                 foreach (var toolCall in groqResponse.ToolCalls)
                 {
                     string toolResult;
@@ -343,13 +392,24 @@ the application's authorized interfaces.";
                                 userId);
 
                         toolResult = JsonSerializer.Serialize(result);
+                        chart = CreateTaskAnalyticsChart(result);
+                    }
+                    else if (toolCall.Function.Name == "GetStaffAnalytics")
+                    {
+                        var result = await _chatToolService.GetStaffAnalyticsAsync(
+                            roleId,
+                            userId);
+
+                        toolResult = JsonSerializer.Serialize(result);
+                        chart = CreateStaffAnalyticsChart(result);
+
                     }
                     else
                     {
                         toolResult = "Error: This tool is not available.";
                     }
 
-                    
+
                     messages.Add(new GroqChatMessageDto
                     {
                         Role = "tool",
@@ -364,5 +424,221 @@ the application's authorized interfaces.";
                 Reply = "I couldn't complete your request. Please try again."
             };
         }
+
+
+        public async Task<ChatResponseDto> SendMessageStreamingAsync(
+            ChatRequestDto request,
+            int roleId,
+            int userId,
+            Func<string, Task> onContent)
+        {
+            var messages = new List<GroqChatMessageDto>
+            {
+                new()
+                {
+                    Role = "system",
+                    Content = SystemPrompt
+                }
+            };
+
+            // Restore previous conversation context.
+            if (request.History != null)
+            {
+                foreach (var historyMessage in request.History.TakeLast(10))
+                {
+                    var role = historyMessage.Role?.Trim().ToLowerInvariant();
+
+                    if (role != "user" && role != "assistant")
+                        continue;
+
+                    if (string.IsNullOrWhiteSpace(historyMessage.Content))
+                        continue;
+
+                    messages.Add(new GroqChatMessageDto
+                    {
+                        Role = role,
+                        Content = historyMessage.Content
+                    });
+                }
+            }
+
+            // Add the current user message.
+            messages.Add(new GroqChatMessageDto
+            {
+                Role = "user",
+                Content = request.Message
+            });
+
+            ChatChartDto? chart = null;
+
+            for (int round = 0; round < MaxToolRounds; round++)
+            {
+                var groqResponse =
+                    await _groqChatClient.GetStreamingCompletionAsync(
+                        messages,
+                        Tools,
+                        onContent);
+
+                // No more tool calls: final response has been generated.
+                if (groqResponse.FinishReason != "tool_calls" ||
+                    groqResponse.ToolCalls.Count == 0)
+                {
+                    return new ChatResponseDto
+                    {
+                        Reply = groqResponse.Content
+                            ?? "I couldn't generate a response.",
+
+                        Chart = chart
+                    };
+                }
+
+                // Add assistant tool-call message to conversation.
+                messages.Add(new GroqChatMessageDto
+                {
+                    Role = "assistant",
+                    Content = groqResponse.Content,
+                    ToolCalls = groqResponse.ToolCalls
+                });
+
+                // Execute requested tools.
+                foreach (var toolCall in groqResponse.ToolCalls)
+                {
+                    string toolResult;
+
+                    if (toolCall.Function.Name == "GetDashboardSummary")
+                    {
+                        var result =
+                            await _chatToolService.GetDashboardSummaryAsync(
+                                roleId,
+                                userId);
+
+                        toolResult = JsonSerializer.Serialize(result);
+                    }
+                    else if (toolCall.Function.Name == "GetOverdueTasks")
+                    {
+                        var result =
+                            await _chatToolService.GetOverdueTasksAsync(
+                                roleId,
+                                userId);
+
+                        toolResult = JsonSerializer.Serialize(result);
+                    }
+                    else if (toolCall.Function.Name == "GetServiceTasks")
+                    {
+                        using var document = JsonDocument.Parse(
+                            string.IsNullOrWhiteSpace(toolCall.Function.Arguments)
+                                ? "{}"
+                                : toolCall.Function.Arguments);
+
+                        var root = document.RootElement;
+
+                        string? search = null;
+
+                        if (root.TryGetProperty("search", out var searchElement) &&
+                            searchElement.ValueKind == JsonValueKind.String)
+                        {
+                            search = searchElement.GetString();
+                        }
+
+                        var result =
+                            await _chatToolService.GetServiceTaskAsync(
+                                roleId,
+                                userId,
+                                search);
+
+                        toolResult = JsonSerializer.Serialize(result);
+                    }
+                    else if (toolCall.Function.Name == "GetStaffWorkload")
+                    {
+                        var result =
+                            await _chatToolService.GetStaffWorkloadAsync(
+                                roleId,
+                                userId);
+
+                        toolResult = JsonSerializer.Serialize(result);
+                    }
+                    else if (toolCall.Function.Name == "GetTaskAnalytics")
+                    {
+                        var result =
+                            await _chatToolService.GetTaskAnalyticsAsync(
+                                roleId,
+                                userId);
+
+                        toolResult = JsonSerializer.Serialize(result);
+
+                        chart = CreateTaskAnalyticsChart(result);
+                    }
+                    else if (toolCall.Function.Name == "GetStaffAnalytics")
+                    {
+                        var result =
+                            await _chatToolService.GetStaffAnalyticsAsync(
+                                roleId,
+                                userId);
+
+                        toolResult = JsonSerializer.Serialize(result);
+
+                        chart = CreateStaffAnalyticsChart(result);
+                    }
+                    else
+                    {
+                        toolResult = "Error: This tool is not available.";
+                    }
+
+                    // Add tool result to conversation.
+                    messages.Add(new GroqChatMessageDto
+                    {
+                        Role = "tool",
+                        ToolCallId = toolCall.Id,
+                        Content = toolResult
+                    });
+                }
+            }
+
+            return new ChatResponseDto
+            {
+                Reply = "I couldn't complete your request. Please try again.",
+                Chart = chart
+            };
+        }
+
+
+        private static ChatChartDto? CreateTaskAnalyticsChart(TaskStatusAnalyticsResponseDto analytics)
+        {
+            if (analytics.StatusDistribution == null || !analytics.StatusDistribution.Any())
+                return null;
+
+            return new ChatChartDto
+            {
+                Type = "pie",
+                Title = "Task Status Distribution",
+                Data = analytics.StatusDistribution
+                    .Select(status => new ChatChartDataDto
+                    {
+                        Label = status.StatusName,
+                        Value = status.TaskCount
+                    }).ToList()
+            };
+        }
+
+        private static ChatChartDto? CreateStaffAnalyticsChart(List<StaffAnalyticsDto> analytics)
+        {
+            if (analytics == null || !analytics.Any())
+                return null;
+
+            return new ChatChartDto
+            {
+                Type = "bar",
+                Title = "Staff Task Completion Rates (%)",
+                Data = analytics.Select(staff => new ChatChartDataDto
+                {
+                    Label = staff.StaffName,
+                    Value = staff.CompletionRate
+                }).ToList()
+            };
+        }
+
+
+
+
     }
 }
