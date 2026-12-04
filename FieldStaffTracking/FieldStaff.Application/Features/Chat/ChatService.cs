@@ -2,6 +2,7 @@
 using FieldStaff.Application.Features.Analytics.DTOs;
 using FieldStaff.Application.Features.Chat.DTOs;
 using FieldStaff.Application.Features.Chat.Interfaces;
+using FieldStaff.Domain.Entities;
 
 namespace FieldStaff.Application.Features.Chat
 {
@@ -9,15 +10,18 @@ namespace FieldStaff.Application.Features.Chat
     {
         private readonly IGroqChatClient _groqChatClient;
         private readonly IChatToolService _chatToolService;
+        private readonly IChatRepository _chatRepository;
 
         private const int MaxToolRounds = 3;
 
         public ChatService(
             IGroqChatClient groqChatClient,
-            IChatToolService chatToolService)
+            IChatToolService chatToolService,
+            IChatRepository chatRepository)
         {
             _groqChatClient = groqChatClient;
             _chatToolService = chatToolService;
+            _chatRepository = chatRepository;
         }
 
         private const string SystemPrompt = @"
@@ -255,6 +259,76 @@ the application's authorized interfaces.";
             }
         };
 
+        public async Task<List<ChatConversationDto>> GetUserConversationsAsync(int userId)
+        {
+            var conversations = await _chatRepository.GetUserConversationsAsync(userId);
+            return conversations.Select(conversations => new ChatConversationDto
+            {
+                ConversationId = conversations.ConversationId,
+                Title = conversations.Title ?? string.Empty,
+                CreatedAt = conversations.CreatedAt
+            }).ToList();
+        }
+
+
+
+        public async Task<ChatConversationDto> CreateConversationAsync(int userId)
+        {
+            var conversation = new ChatConversation
+            {
+                UserId = userId,
+                Title = "New conversation",
+                CreatedBy = userId,
+                CreatedAt = DateTime.UtcNow
+            };
+
+            await _chatRepository.CreateConversationAsync(conversation);
+            await _chatRepository.SaveChangesAsync();
+
+            return new ChatConversationDto
+            {
+                ConversationId = conversation.ConversationId,
+                Title = conversation.Title ?? string.Empty,
+                CreatedAt = conversation.CreatedAt
+            };
+        }
+
+        public async Task<ChatConversationDetailDto?> GetConversationDetailsAsync(
+    int conversationId,
+    int userId)
+        {
+            var conversation = await _chatRepository.GetConversationByIdAsync(
+                conversationId,
+                userId);
+
+            if (conversation == null)
+                return null;
+
+            var messages = await _chatRepository.GetConversationMessagesAsync(
+                conversationId,
+                userId);
+
+            return new ChatConversationDetailDto
+            {
+                ConversationId = conversation.ConversationId,
+                Title = conversation.Title ?? string.Empty,
+                CreatedAt = conversation.CreatedAt,
+
+                Messages = messages.Select(message => new ChatMessageHistoryDto
+                {
+                    MessageId = message.MessageId,
+                    Sender = message.Sender ?? string.Empty,
+                    MessageContent = message.MessageContent ?? string.Empty,
+
+                    Chart = string.IsNullOrWhiteSpace(message.ChartData)
+                        ? null
+                        : JsonSerializer.Deserialize<ChatChartDto>(message.ChartData),
+
+                    CreatedAt = message.CreatedAt
+                }).ToList()
+            };
+        }
+
 
 
         public async Task<ChatResponseDto> SendMessageAsync(
@@ -262,6 +336,33 @@ the application's authorized interfaces.";
             int roleId,
             int userId)
         {
+            var conversation = await _chatRepository.GetConversationByIdAsync(request.ConversationId, userId);
+
+            if (conversation == null)
+                throw new KeyNotFoundException("Conversation not found");
+
+            var previousMessages = await _chatRepository.GetConversationMessagesAsync(request.ConversationId, userId);
+
+            if (!previousMessages.Any())
+            {
+                conversation.Title = request.Message.Length > 200
+                    ? request.Message[..200]
+                    : request.Message;
+            }
+
+            var userMessage = new ChatMessage
+            {
+                ConversationId = request.ConversationId,
+                Sender = "user",
+                MessageContent = request.Message,
+                CreatedBy = userId,
+                CreatedAt = DateTime.UtcNow
+            };
+
+            await _chatRepository.CreateMessageAsync(userMessage);
+            await _chatRepository.SaveChangesAsync();
+
+        
             var messages = new List<GroqChatMessageDto>
             {
                 new()
@@ -271,24 +372,22 @@ the application's authorized interfaces.";
                 }
             };
 
-            if (request.History != null)
+
+            foreach (var historyMessage in previousMessages.TakeLast(10))
             {
-                foreach (var historyMessage in request.History.TakeLast(10))
+                var role = historyMessage.Sender?.Trim().ToLowerInvariant();
+
+                if (role != "user" && role != "assistant")
+                    continue;
+
+                if (string.IsNullOrWhiteSpace(historyMessage.MessageContent))
+                    continue;
+
+                messages.Add(new GroqChatMessageDto
                 {
-                    var role = historyMessage.Role?.Trim().ToLowerInvariant();
-
-                    if (role != "user" && role != "assistant")
-                        continue;
-
-                    if (string.IsNullOrWhiteSpace(historyMessage.Content))
-                        continue;
-
-                    messages.Add(new GroqChatMessageDto
-                    {
-                        Role = role,
-                        Content = historyMessage.Content
-                    });
-                }
+                    Role = role,
+                    Content = historyMessage.MessageContent
+                });
             }
 
             messages.Add(new GroqChatMessageDto
@@ -310,13 +409,19 @@ the application's authorized interfaces.";
                 if (groqResponse.FinishReason != "tool_calls" ||
                     groqResponse.ToolCalls.Count == 0)
                 {
-                    return new ChatResponseDto
+                    var response = new ChatResponseDto
                     {
                         Reply = groqResponse.Content
                             ?? "I couldn't generate a response.",
-
                         Chart = chart
                     };
+
+                    await SaveAssistantMessageAsync(
+                        request.ConversationId,
+                        userId,
+                        response);
+
+                    return response;
                 }
 
 
@@ -419,186 +524,208 @@ the application's authorized interfaces.";
                 }
             }
 
-            return new ChatResponseDto
-            {
-                Reply = "I couldn't complete your request. Please try again."
-            };
-        }
-
-
-        public async Task<ChatResponseDto> SendMessageStreamingAsync(
-            ChatRequestDto request,
-            int roleId,
-            int userId,
-            Func<string, Task> onContent)
-        {
-            var messages = new List<GroqChatMessageDto>
-            {
-                new()
-                {
-                    Role = "system",
-                    Content = SystemPrompt
-                }
-            };
-
-            // Restore previous conversation context.
-            if (request.History != null)
-            {
-                foreach (var historyMessage in request.History.TakeLast(10))
-                {
-                    var role = historyMessage.Role?.Trim().ToLowerInvariant();
-
-                    if (role != "user" && role != "assistant")
-                        continue;
-
-                    if (string.IsNullOrWhiteSpace(historyMessage.Content))
-                        continue;
-
-                    messages.Add(new GroqChatMessageDto
-                    {
-                        Role = role,
-                        Content = historyMessage.Content
-                    });
-                }
-            }
-
-            // Add the current user message.
-            messages.Add(new GroqChatMessageDto
-            {
-                Role = "user",
-                Content = request.Message
-            });
-
-            ChatChartDto? chart = null;
-
-            for (int round = 0; round < MaxToolRounds; round++)
-            {
-                var groqResponse =
-                    await _groqChatClient.GetStreamingCompletionAsync(
-                        messages,
-                        Tools,
-                        onContent);
-
-                // No more tool calls: final response has been generated.
-                if (groqResponse.FinishReason != "tool_calls" ||
-                    groqResponse.ToolCalls.Count == 0)
-                {
-                    return new ChatResponseDto
-                    {
-                        Reply = groqResponse.Content
-                            ?? "I couldn't generate a response.",
-
-                        Chart = chart
-                    };
-                }
-
-                // Add assistant tool-call message to conversation.
-                messages.Add(new GroqChatMessageDto
-                {
-                    Role = "assistant",
-                    Content = groqResponse.Content,
-                    ToolCalls = groqResponse.ToolCalls
-                });
-
-                // Execute requested tools.
-                foreach (var toolCall in groqResponse.ToolCalls)
-                {
-                    string toolResult;
-
-                    if (toolCall.Function.Name == "GetDashboardSummary")
-                    {
-                        var result =
-                            await _chatToolService.GetDashboardSummaryAsync(
-                                roleId,
-                                userId);
-
-                        toolResult = JsonSerializer.Serialize(result);
-                    }
-                    else if (toolCall.Function.Name == "GetOverdueTasks")
-                    {
-                        var result =
-                            await _chatToolService.GetOverdueTasksAsync(
-                                roleId,
-                                userId);
-
-                        toolResult = JsonSerializer.Serialize(result);
-                    }
-                    else if (toolCall.Function.Name == "GetServiceTasks")
-                    {
-                        using var document = JsonDocument.Parse(
-                            string.IsNullOrWhiteSpace(toolCall.Function.Arguments)
-                                ? "{}"
-                                : toolCall.Function.Arguments);
-
-                        var root = document.RootElement;
-
-                        string? search = null;
-
-                        if (root.TryGetProperty("search", out var searchElement) &&
-                            searchElement.ValueKind == JsonValueKind.String)
-                        {
-                            search = searchElement.GetString();
-                        }
-
-                        var result =
-                            await _chatToolService.GetServiceTaskAsync(
-                                roleId,
-                                userId,
-                                search);
-
-                        toolResult = JsonSerializer.Serialize(result);
-                    }
-                    else if (toolCall.Function.Name == "GetStaffWorkload")
-                    {
-                        var result =
-                            await _chatToolService.GetStaffWorkloadAsync(
-                                roleId,
-                                userId);
-
-                        toolResult = JsonSerializer.Serialize(result);
-                    }
-                    else if (toolCall.Function.Name == "GetTaskAnalytics")
-                    {
-                        var result =
-                            await _chatToolService.GetTaskAnalyticsAsync(
-                                roleId,
-                                userId);
-
-                        toolResult = JsonSerializer.Serialize(result);
-
-                        chart = CreateTaskAnalyticsChart(result);
-                    }
-                    else if (toolCall.Function.Name == "GetStaffAnalytics")
-                    {
-                        var result =
-                            await _chatToolService.GetStaffAnalyticsAsync(
-                                roleId,
-                                userId);
-
-                        toolResult = JsonSerializer.Serialize(result);
-
-                        chart = CreateStaffAnalyticsChart(result);
-                    }
-                    else
-                    {
-                        toolResult = "Error: This tool is not available.";
-                    }
-
-                    // Add tool result to conversation.
-                    messages.Add(new GroqChatMessageDto
-                    {
-                        Role = "tool",
-                        ToolCallId = toolCall.Id,
-                        Content = toolResult
-                    });
-                }
-            }
-
-            return new ChatResponseDto
+            var fallbackResponse = new ChatResponseDto
             {
                 Reply = "I couldn't complete your request. Please try again.",
                 Chart = chart
             };
+
+            await SaveAssistantMessageAsync(request.ConversationId, userId, fallbackResponse);
+            return fallbackResponse;
+
+        }
+
+
+        //public async Task<ChatResponseDto> SendMessageStreamingAsync(
+        //    ChatRequestDto request,
+        //    int roleId,
+        //    int userId,
+        //    Func<string, Task> onContent)
+        //{
+        //    var messages = new List<GroqChatMessageDto>
+        //    {
+        //        new()
+        //        {
+        //            Role = "system",
+        //            Content = SystemPrompt
+        //        }
+        //    };
+
+        //    // Restore previous conversation context.
+        //    if (request.History != null)
+        //    {
+        //        foreach (var historyMessage in request.History.TakeLast(10))
+        //        {
+        //            var role = historyMessage.Role?.Trim().ToLowerInvariant();
+
+        //            if (role != "user" && role != "assistant")
+        //                continue;
+
+        //            if (string.IsNullOrWhiteSpace(historyMessage.Content))
+        //                continue;
+
+        //            messages.Add(new GroqChatMessageDto
+        //            {
+        //                Role = role,
+        //                Content = historyMessage.Content
+        //            });
+        //        }
+        //    }
+
+        //    // Add the current user message.
+        //    messages.Add(new GroqChatMessageDto
+        //    {
+        //        Role = "user",
+        //        Content = request.Message
+        //    });
+
+        //    ChatChartDto? chart = null;
+
+        //    for (int round = 0; round < MaxToolRounds; round++)
+        //    {
+        //        var groqResponse =
+        //            await _groqChatClient.GetStreamingCompletionAsync(
+        //                messages,
+        //                Tools,
+        //                onContent);
+
+        //        // No more tool calls: final response has been generated.
+        //        if (groqResponse.FinishReason != "tool_calls" ||
+        //            groqResponse.ToolCalls.Count == 0)
+        //        {
+        //            return new ChatResponseDto
+        //            {
+        //                Reply = groqResponse.Content
+        //                    ?? "I couldn't generate a response.",
+
+        //                Chart = chart
+        //            };
+        //        }
+
+        //        // Add assistant tool-call message to conversation.
+        //        messages.Add(new GroqChatMessageDto
+        //        {
+        //            Role = "assistant",
+        //            Content = groqResponse.Content,
+        //            ToolCalls = groqResponse.ToolCalls
+        //        });
+
+        //        // Execute requested tools.
+        //        foreach (var toolCall in groqResponse.ToolCalls)
+        //        {
+        //            string toolResult;
+
+        //            if (toolCall.Function.Name == "GetDashboardSummary")
+        //            {
+        //                var result =
+        //                    await _chatToolService.GetDashboardSummaryAsync(
+        //                        roleId,
+        //                        userId);
+
+        //                toolResult = JsonSerializer.Serialize(result);
+        //            }
+        //            else if (toolCall.Function.Name == "GetOverdueTasks")
+        //            {
+        //                var result =
+        //                    await _chatToolService.GetOverdueTasksAsync(
+        //                        roleId,
+        //                        userId);
+
+        //                toolResult = JsonSerializer.Serialize(result);
+        //            }
+        //            else if (toolCall.Function.Name == "GetServiceTasks")
+        //            {
+        //                using var document = JsonDocument.Parse(
+        //                    string.IsNullOrWhiteSpace(toolCall.Function.Arguments)
+        //                        ? "{}"
+        //                        : toolCall.Function.Arguments);
+
+        //                var root = document.RootElement;
+
+        //                string? search = null;
+
+        //                if (root.TryGetProperty("search", out var searchElement) &&
+        //                    searchElement.ValueKind == JsonValueKind.String)
+        //                {
+        //                    search = searchElement.GetString();
+        //                }
+
+        //                var result =
+        //                    await _chatToolService.GetServiceTaskAsync(
+        //                        roleId,
+        //                        userId,
+        //                        search);
+
+        //                toolResult = JsonSerializer.Serialize(result);
+        //            }
+        //            else if (toolCall.Function.Name == "GetStaffWorkload")
+        //            {
+        //                var result =
+        //                    await _chatToolService.GetStaffWorkloadAsync(
+        //                        roleId,
+        //                        userId);
+
+        //                toolResult = JsonSerializer.Serialize(result);
+        //            }
+        //            else if (toolCall.Function.Name == "GetTaskAnalytics")
+        //            {
+        //                var result =
+        //                    await _chatToolService.GetTaskAnalyticsAsync(
+        //                        roleId,
+        //                        userId);
+
+        //                toolResult = JsonSerializer.Serialize(result);
+
+        //                chart = CreateTaskAnalyticsChart(result);
+        //            }
+        //            else if (toolCall.Function.Name == "GetStaffAnalytics")
+        //            {
+        //                var result =
+        //                    await _chatToolService.GetStaffAnalyticsAsync(
+        //                        roleId,
+        //                        userId);
+
+        //                toolResult = JsonSerializer.Serialize(result);
+
+        //                chart = CreateStaffAnalyticsChart(result);
+        //            }
+        //            else
+        //            {
+        //                toolResult = "Error: This tool is not available.";
+        //            }
+
+        //            // Add tool result to conversation.
+        //            messages.Add(new GroqChatMessageDto
+        //            {
+        //                Role = "tool",
+        //                ToolCallId = toolCall.Id,
+        //                Content = toolResult
+        //            });
+        //        }
+        //    }
+
+        //    return new ChatResponseDto
+        //    {
+        //        Reply = "I couldn't complete your request. Please try again.",
+        //        Chart = chart
+        //    };
+        //}
+
+        private async Task SaveAssistantMessageAsync(int conversationId, int userId, ChatResponseDto response)
+        {
+            var assistantMessage = new ChatMessage
+            {
+                ConversationId = conversationId,
+                Sender = "assistant",
+                MessageContent = response.Reply,
+                ChartData = response.Chart == null 
+                    ? null
+                    : JsonSerializer.Serialize(response.Chart),
+                CreatedBy = userId,
+                CreatedAt = DateTime.UtcNow
+            };
+            await _chatRepository.CreateMessageAsync(assistantMessage);
+            await _chatRepository.SaveChangesAsync();
         }
 
 

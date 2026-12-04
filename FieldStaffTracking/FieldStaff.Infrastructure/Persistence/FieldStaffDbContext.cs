@@ -37,6 +37,11 @@ namespace FieldStaff.Infrastructure.Persistence
         public DbSet<UserPermission> UserPermissions { get; set; }
         public DbSet<RoleMenu> RoleMenus { get; set; }
 
+        // Chatbot
+
+        public DbSet<ChatConversation> ChatConversations { get; set; }
+        public DbSet<ChatMessage> ChatMessages { get; set; }
+
 
         // =========================================
         // MODEL CONFIGURATION
@@ -60,6 +65,8 @@ namespace FieldStaff.Infrastructure.Persistence
                 .WithMany()
                 .HasForeignKey(m => m.PermissionId)
                 .OnDelete(DeleteBehavior.Restrict);
+
+
 
 
             // =========================================
@@ -124,6 +131,12 @@ namespace FieldStaff.Infrastructure.Persistence
 
             modelBuilder.Entity<RoleMenu>()
                 .HasQueryFilter(rm => !rm.IsDeleted);
+            
+            modelBuilder.Entity<ChatConversation>()
+                .HasQueryFilter(c => !c.User.IsDeleted);
+
+            modelBuilder.Entity<ChatMessage>()
+                .HasQueryFilter(c => !c.Conversation.User.IsDeleted);
         }
     }
 }

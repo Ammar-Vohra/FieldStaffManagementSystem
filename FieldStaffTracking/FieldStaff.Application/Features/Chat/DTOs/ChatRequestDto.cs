@@ -8,9 +8,9 @@ namespace FieldStaff.Application.Features.Chat.DTOs
     public class ChatRequestDto
     {
         [Required]
+        public int ConversationId { get; set; }
+        [Required]
         [MaxLength(2000)]
         public string Message { get; set; } = string.Empty;
-
-        public List<ChatMessageDto> History { get; set; } = new();
     }
 }

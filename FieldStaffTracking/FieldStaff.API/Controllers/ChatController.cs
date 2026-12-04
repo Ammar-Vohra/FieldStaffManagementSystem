@@ -4,7 +4,6 @@ using FieldStaff.Application.Features.Chat.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
-using System.Text.Json;
 
 namespace FieldStaff.API.Controllers
 {
@@ -14,125 +13,110 @@ namespace FieldStaff.API.Controllers
     public class ChatController : ControllerBase
     {
         private readonly IChatService _chatservice;
+        private readonly ILogger<ChatController> _logger;
 
-        public ChatController(IChatService chatService)
+        public ChatController(
+            IChatService chatService,
+            ILogger<ChatController> logger)
         {
             _chatservice = chatService;
+            _logger = logger;
         }
 
-        // Existing non-streaming endpoint
-        [HttpPost]
-        public async Task<IActionResult> SendMessage(
-            [FromBody] ChatRequestDto request)
+        // Create new conversation
+        [HttpPost("conversations")]
+        public async Task<IActionResult> CreateConversation()
         {
             var (roleId, userId) = GetUserClaims();
 
             if (roleId == null || userId == null)
+            {
                 return Unauthorized(new
                 {
                     message = "Invalid authentication token."
                 });
+            }
 
-            var result = await _chatservice.SendMessageAsync(
-                request, roleId.Value, userId.Value);
+            var result = await _chatservice.CreateConversationAsync(
+                userId.Value);
 
             return Ok(result);
         }
 
-        // New streaming endpoint
-        //[HttpPost("stream")]
-        //public async Task StreamMessage(
-        //    [FromBody] ChatRequestDto request)
-        //{
-        //    var (roleId, userId) = GetUserClaims();
+        // Get user's conversations
+        [HttpGet("conversations")]
+        public async Task<IActionResult> GetUserConversations()
+        {
+            var (roleId, userId) = GetUserClaims();
 
-        //    if (roleId == null || userId == null)
-        //    {
-        //        Response.StatusCode = StatusCodes.Status401Unauthorized;
-        //        await Response.WriteAsJsonAsync(new
-        //        {
-        //            message = "Invalid authentication token."
-        //        });
-        //        return;
-        //    }
+            if (roleId == null || userId == null)
+            {
+                return Unauthorized(new
+                {
+                    message = "Invalid authentication token."
+                });
+            }
 
-        //    var cancellationToken = HttpContext.RequestAborted;
+            var result = await _chatservice.GetUserConversationsAsync(
+                userId.Value);
 
-        //    Response.StatusCode = StatusCodes.Status200OK;
-        //    Response.ContentType = "text/event-stream";
-        //    Response.Headers.Append("Cache-Control", "no-cache");
-        //    Response.Headers.Append("X-Accel-Buffering", "no");
+            return Ok(result);
+        }
 
-        //    try
-        //    {
-        //        var result = await _chatservice.SendMessageStreamingAsync(
-        //            request,
-        //            roleId.Value,
-        //            userId.Value,
-        //            async chunk =>
-        //            {
-        //                var payload = JsonSerializer.Serialize(new
-        //                {
-        //                    type = "content",
-        //                    content = chunk
-        //                });
+        // Get conversation details and message history
+        [HttpGet("conversations/{conversationId:int}")]
+        public async Task<IActionResult> GetConversationDetails(int conversationId)
+        {
+            var (roleId, userId) = GetUserClaims();
 
-        //                await Response.WriteAsync(
-        //                    $"data: {payload}\n\n",
-        //                    cancellationToken);
+            if (roleId == null || userId == null)
+            {
+                return Unauthorized(new
+                {
+                    message = "Invalid authentication token."
+                });
+            }
 
-        //                await Response.Body.FlushAsync(cancellationToken);
-        //            });
+            var result = await _chatservice.GetConversationDetailsAsync(
+                conversationId,
+                userId.Value);
 
-        //        // Send chart and completion information
-        //        var completePayload = JsonSerializer.Serialize(new
-        //        {
-        //            type = "complete",
-        //            chart = result.Chart
-        //        });
+            if (result == null)
+            {
+                return NotFound(new
+                {
+                    message = "Conversation not found."
+                });
+            }
 
-        //        await Response.WriteAsync(
-        //            $"data: {completePayload}\n\n",
-        //            cancellationToken);
+            return Ok(result);
+        }
 
-        //        await Response.WriteAsync(
-        //            "data: [DONE]\n\n",
-        //            cancellationToken);
+        // Send message
+        [HttpPost]
+        public async Task<IActionResult> SendMessage(ChatRequestDto request)
+        {
+            _logger.LogInformation(
+                "Chat request received. ConversationId: {ConversationId}",
+                request.ConversationId);
 
-        //        await Response.Body.FlushAsync(cancellationToken);
-        //    }
-        //    catch (OperationCanceledException)
-        //        when (cancellationToken.IsCancellationRequested)
-        //    {
-        //        // Client disconnected; stop streaming.
-        //    }
-        //    catch (Exception)
-        //    {
-        //        if (Response.HasStarted)
-        //        {
-        //            var errorPayload = JsonSerializer.Serialize(new
-        //            {
-        //                type = "error",
-        //                message = "An error occurred while generating the response."
-        //            });
+            var (roleId, userId) = GetUserClaims();
 
-        //            await Response.WriteAsync(
-        //                $"data: {errorPayload}\n\n");
+            if (roleId == null || userId == null)
+            {
+                return Unauthorized(new
+                {
+                    message = "Invalid authentication token."
+                });
+            }
 
-        //            await Response.Body.FlushAsync();
-        //        }
-        //        else
-        //        {
-        //            Response.StatusCode =
-        //                StatusCodes.Status500InternalServerError;
+            var result = await _chatservice.SendMessageAsync(
+                request,
+                roleId.Value,
+                userId.Value);
 
-        //            await Response.WriteAsJsonAsync(new
-        //            {
-        //                message = "An error occurred while processing your request."
-        //            });
-        //        }
-        //    }
-        //}
+            return Ok(result);
+        }
 
         private (int? RoleId, int? UserId) GetUserClaims()
         {

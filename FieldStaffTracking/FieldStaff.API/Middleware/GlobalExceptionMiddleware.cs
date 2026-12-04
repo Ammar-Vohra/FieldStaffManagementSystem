@@ -46,24 +46,19 @@ namespace FieldStaff.API.Middleware
                 var (statusCode, title, detail) = ex switch
                 {
                     BadHttpRequestException =>
-                        (400, "Bad Request",
-                            "The request is invalid."),
+                        (400, "Bad Request", ex.Message),
 
                     UnauthorizedAccessException =>
-                        (403, "Forbidden",
-                            "You are not allowed to access this resource."),
+                        (403, "Forbidden", ex.Message),
 
                     KeyNotFoundException =>
-                        (404, "Not Found",
-                            "The requested resource was not found."),
+                        (404, "Not Found", ex.Message),
 
                     ArgumentException =>
-                        (400, "Bad Request",
-                            "The supplied arguments are invalid."),
+                        (400, "Bad Request", ex.Message),
 
                     InvalidOperationException =>
-                        (409, "Conflict",
-                            "The requested operation cannot be completed."),
+                        (409, "Conflict", ex.Message),
 
                     _ =>
                         (500, "Internal Server Error",
@@ -83,6 +78,19 @@ namespace FieldStaff.API.Middleware
 
                 problem.Extensions["traceId"] =
                     context.TraceIdentifier;
+
+                // Additional diagnostic details only in Development
+                var environment = context.RequestServices
+                    .GetRequiredService<IWebHostEnvironment>();
+
+                if (environment.IsDevelopment())
+                {
+                    problem.Extensions["exceptionType"] =
+                        ex.GetType().Name;
+
+                    problem.Extensions["stackTrace"] =
+                        ex.StackTrace;
+                }
 
                 await context.Response.WriteAsJsonAsync(
                     problem,

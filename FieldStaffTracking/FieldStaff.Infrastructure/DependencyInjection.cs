@@ -84,6 +84,9 @@ namespace FieldStaff.Infrastructure
             services.AddScoped<ITaskStatusHistoryRepository, TaskStatusHistoryRepository>();
             services.AddScoped<ITaskAssignmentHistoryRepository, TaskAssignmentHistoryRepository>();
             services.AddScoped<IDashboardRepository, DashboardRepository>();
+            services.AddScoped<IChatRepository, ChatRepository>();
+
+
 
 
 
@@ -109,7 +112,7 @@ namespace FieldStaff.Infrastructure
             services.AddHttpClient<IGroqChatClient, GroqChatClient>();
             services.AddScoped<IChatToolService, ChatToolService>();
             services.AddScoped<IAnalyticsService, AnalyticsService>();
-
+            services.AddScoped<IAnalyticsService, AnalyticsService>();
 
 
 
