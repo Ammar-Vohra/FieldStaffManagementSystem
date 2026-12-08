@@ -13,6 +13,8 @@ using FieldStaff.Application.Features.Customers.Interfaces;
 using FieldStaff.Application.Features.Customers.Services;
 using FieldStaff.Application.Features.Dashboard;
 using FieldStaff.Application.Features.Dashboard.Interfaces;
+using FieldStaff.Application.Features.KnowledgeBase;
+using FieldStaff.Application.Features.KnowledgeBase.Interfaces;
 using FieldStaff.Application.Features.Menus;
 using FieldStaff.Application.Features.Menus.Interfaces;
 using FieldStaff.Application.Features.Permissions;
@@ -40,6 +42,7 @@ using FieldStaff.Application.Features.Users;
 using FieldStaff.Application.Features.Users.Interfaces;
 using FieldStaff.Application.Services;
 using FieldStaff.Infrastructure.ExternalServices.Groq;
+using FieldStaff.Infrastructure.ExternalServices.Ollama;
 using FieldStaff.Infrastructure.Persistence;
 using FieldStaff.Infrastructure.Persistence.Repositories;
 using FieldStaff.Infrastructure.Repositories;
@@ -47,6 +50,7 @@ using FieldStaff.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Qdrant.Client;
 
 namespace FieldStaff.Infrastructure
 {
@@ -68,6 +72,34 @@ namespace FieldStaff.Infrastructure
 
             });
 
+            services.AddHttpClient<IEmbeddingService, EmbeddingService>(client =>
+            {
+                client.BaseAddress = new Uri("http://localhost:11434");
+            });
+
+
+            services.AddSingleton(sp =>
+            {
+                var endpoint = configuration["Qdrant:Endpoint"];
+                var apiKey = configuration["Qdrant:ApiKey"];
+
+                if (string.IsNullOrWhiteSpace(endpoint) ||
+                    string.IsNullOrWhiteSpace(apiKey))
+                {
+                    throw new InvalidOperationException(
+                        "Qdrant configuration is missing.");
+                }
+
+                var uri = new Uri(endpoint);
+
+                return new QdrantClient(
+                    host: uri.Host,
+                    port: 6334,
+                    https: true,
+                    apiKey: apiKey
+                );
+            });
+
             services.AddScoped<IAuthRepository, AuthRepository>();
             services.AddScoped<IRoleRepository, RoleRepository>();
             services.AddScoped<IUserRepository, UserRepository>();
@@ -85,6 +117,7 @@ namespace FieldStaff.Infrastructure
             services.AddScoped<ITaskAssignmentHistoryRepository, TaskAssignmentHistoryRepository>();
             services.AddScoped<IDashboardRepository, DashboardRepository>();
             services.AddScoped<IChatRepository, ChatRepository>();
+            services.AddScoped<IDocumentRepository, KnowledgeBaseRepository>();
 
 
 
@@ -112,7 +145,11 @@ namespace FieldStaff.Infrastructure
             services.AddHttpClient<IGroqChatClient, GroqChatClient>();
             services.AddScoped<IChatToolService, ChatToolService>();
             services.AddScoped<IAnalyticsService, AnalyticsService>();
-            services.AddScoped<IAnalyticsService, AnalyticsService>();
+            services.AddScoped<ITextExtractionService, TextExtractionService>();
+            services.AddScoped<ITextChunkingService, TextChunkingService>();
+            services.AddScoped<IVectorSearchService, QdrantVectorSearchService>();
+            services.AddScoped<IKnowledgeBaseService, KnowledgeBaseService>();
+
 
 
 

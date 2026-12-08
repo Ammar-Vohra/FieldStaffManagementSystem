@@ -42,6 +42,9 @@ namespace FieldStaff.Infrastructure.Persistence
         public DbSet<ChatConversation> ChatConversations { get; set; }
         public DbSet<ChatMessage> ChatMessages { get; set; }
 
+        public DbSet<KnowledgeDocument> KnowledgeDocuments { get; set; }
+        public DbSet<DocumentChunk> DocumentChunks { get; set; }
+
 
         // =========================================
         // MODEL CONFIGURATION
@@ -137,6 +140,11 @@ namespace FieldStaff.Infrastructure.Persistence
 
             modelBuilder.Entity<ChatMessage>()
                 .HasQueryFilter(c => !c.Conversation.User.IsDeleted);
+            modelBuilder.Entity<KnowledgeDocument>()
+                .HasQueryFilter(d => !d.IsDeleted);
+
+            modelBuilder.Entity<DocumentChunk>()
+                .HasQueryFilter(c => !c.IsDeleted);
         }
     }
 }
