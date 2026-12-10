@@ -10,6 +10,7 @@ using FieldStaff.Infrastructure;
 using FieldStaff.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
@@ -19,7 +20,33 @@ using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddControllers();
+builder.Services.AddControllers()
+    .ConfigureApiBehaviorOptions(options =>
+    {
+        options.InvalidModelStateResponseFactory = context =>
+        {
+            var errors = context.ModelState
+                .Where(x => x.Value?.Errors.Count > 0)
+                .ToDictionary(
+                    x => x.Key,
+                    x => x.Value!.Errors
+                        .Select(e => string.IsNullOrWhiteSpace(e.ErrorMessage)
+                            ? "Invalid value."
+                            : e.ErrorMessage)
+                        .ToArray()
+                );
+
+            var response = new
+            {
+                success = false,
+                message = "Please check the information you entered.",
+                errorCode = "VALIDATION_ERROR",
+                errors
+            };
+
+            return new BadRequestObjectResult(response);
+        };
+    });
 
 builder.Services.AddInfrastructure(builder.Configuration);
 
@@ -127,6 +154,38 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseMiddleware<GlobalExceptionMiddleware>();
+
+app.UseStatusCodePages(async context =>
+{
+    var response = context.HttpContext.Response;
+
+    var (message, errorCode) = response.StatusCode switch
+    {
+        400 => ("Your request contains invalid information.", "BAD_REQUEST"),
+        401 => ("Please log in to access this resource.", "UNAUTHORIZED"),
+        403 => ("You don't have permission to perform this action.", "FORBIDDEN"),
+        404 => ("The requested resource could not be found.", "NOT_FOUND"),
+        405 => ("This request method is not supported.", "METHOD_NOT_ALLOWED"),
+        415 => ("The request format is not supported.", "UNSUPPORTED_MEDIA_TYPE"),
+        429 => ("Too many requests. Please try again later.", "TOO_MANY_REQUESTS"),
+        _ => ("The request could not be completed.", "HTTP_ERROR")
+    };
+
+    var errorResponse = new
+    {
+        success = false,
+        message,
+        errorCode,
+        statusCode = response.StatusCode,
+        traceId = context.HttpContext.TraceIdentifier
+    };
+
+    response.ContentType = "application/json";
+
+    await response.WriteAsJsonAsync(errorResponse);
+});
+
+app.UseHttpsRedirection();
 
 app.UseHttpsRedirection();
 

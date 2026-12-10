@@ -47,6 +47,7 @@ using FieldStaff.Infrastructure.Persistence;
 using FieldStaff.Infrastructure.Persistence.Repositories;
 using FieldStaff.Infrastructure.Repositories;
 using FieldStaff.Infrastructure.Services;
+using FieldStaff.Infrastructure.ExternalServices.Chat;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -136,19 +137,37 @@ namespace FieldStaff.Infrastructure
             services.AddScoped<IUserPermissionService, UserPermissionService>();
             services.AddScoped<IRoleMenuService, RoleMenuService>();
             services.AddScoped<IPermissionAuthorizationService, PermissionAuthorizationService>();
-            services.AddScoped<ICustomerService, CustomerService>();
             services.AddScoped<IServiceTaskService, ServiceTaskService>();
             services.AddScoped<ITaskStatusHistoryService, TaskStatusHistoryService>();
             services.AddScoped<ITaskAssignmentHistoryService, TaskAssignmentHistoryService>();
             services.AddScoped<IDashboardService, DashboardService>();
             services.AddScoped<IChatService, ChatService>();
-            services.AddHttpClient<IGroqChatClient, GroqChatClient>();
-            services.AddScoped<IChatToolService, ChatToolService>();
             services.AddScoped<IAnalyticsService, AnalyticsService>();
             services.AddScoped<ITextExtractionService, TextExtractionService>();
             services.AddScoped<ITextChunkingService, TextChunkingService>();
             services.AddScoped<IVectorSearchService, QdrantVectorSearchService>();
             services.AddScoped<IKnowledgeBaseService, KnowledgeBaseService>();
+            services.AddHttpClient<IGroqChatClient, GroqChatClient>();
+            //services.AddScoped<ChatToolService>();
+            services.AddHttpContextAccessor();
+
+            services.AddHttpClient<HttpChatToolService>((sp, client) =>
+            {
+                var config = sp.GetRequiredService<IConfiguration>();
+                var baseUrl = config["InternalApi:BaseUrl"];
+
+                if (string.IsNullOrWhiteSpace(baseUrl))
+                    throw new InvalidOperationException("Internal API base URL is not configured.");
+
+                if (!baseUrl.EndsWith("/"))
+                    baseUrl += "/";
+
+                client.BaseAddress = new Uri(baseUrl);
+            });
+
+            services.AddScoped<IChatToolService>(sp =>
+                sp.GetRequiredService<HttpChatToolService>());
+
 
 
 

@@ -43,6 +43,15 @@ namespace FieldStaff.Infrastructure.Repositories
                     !x.IsDeleted);
         }
 
+        public async Task<StatusTask?> GetByNameAsync(string taskStatusName)
+        {
+            return await _context.TaskStatuses
+                .FirstOrDefaultAsync(x =>
+                    x.TaskStatusName.ToLower() == taskStatusName.ToLower() &&
+                    x.IsActive &&
+                    !x.IsDeleted);
+        }
+
 
         public async Task AddAsync(StatusTask taskStatus)
         {

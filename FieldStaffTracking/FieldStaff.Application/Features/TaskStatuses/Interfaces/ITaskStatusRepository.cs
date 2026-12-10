@@ -14,7 +14,7 @@ namespace FieldStaff.Application.Features.TaskStatuses.Interfaces
         Task<List<StatusTask>> GetAllAsync();
 
         Task<StatusTask?> GetByCodeAsync(string taskStatusCode);
-
+        Task<StatusTask?> GetByNameAsync(string taskStatusName);
         Task AddAsync(StatusTask taskStatus);
 
         Task UpdateAsync(StatusTask taskStatus);
