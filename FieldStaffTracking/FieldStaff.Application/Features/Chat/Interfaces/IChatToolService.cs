@@ -1,4 +1,5 @@
 ﻿using FieldStaff.Application.Features.Analytics.DTOs;
+using FieldStaff.Application.Features.ServiceTasks.DTOs;
 
 namespace FieldStaff.Application.Features.Chat.Interfaces
 {
@@ -13,7 +14,15 @@ namespace FieldStaff.Application.Features.Chat.Interfaces
 
         Task<TaskStatusAnalyticsResponseDto> GetTaskAnalyticsAsync(int roleId, int userId);
         Task<List<StaffAnalyticsDto>> GetStaffAnalyticsAsync(int roleId, int userId);
-            
+        Task<object?> GetTaskStatusAsync();
+        Task<object?> GetCustomerAsync();
+        Task<object?> GetFieldStaffAsync();
+        Task<object?> GetTaskPriorityAsync();
+        Task<object?> CreateServiceTaskAsync(CreateServiceTaskRequestDto request);
+
+
+
+
 
 
 

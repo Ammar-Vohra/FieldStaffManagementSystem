@@ -7,6 +7,7 @@ using FieldStaff.Application.Features.Chat;
 using FieldStaff.Application.Features.Chat.DTOs;
 using FieldStaff.Application.Features.Chat.Interfaces;
 using Microsoft.AspNetCore.Http;
+using FieldStaff.Application.Features.ServiceTasks.DTOs;
 
 namespace FieldStaff.Infrastructure.ExternalServices.Chat
 {
@@ -366,8 +367,103 @@ namespace FieldStaff.Infrastructure.ExternalServices.Chat
             return result ?? new List<StaffAnalyticsDto>();
         }
 
+        public async Task<object?> GetTaskStatusAsync()
+        {
+            using var request = CreateAuthorizedRequest(HttpMethod.Get,"api/TaskStatus/all");
+            using var response = await _httpClient.SendAsync(request);
+            var responseContent = await response.Content.ReadAsStringAsync();
+
+            if (!response.IsSuccessStatusCode)
+            {
+                throw new HttpRequestException(
+                    $"Unable to retrieve task statuses. " +
+                    $"Status: {(int)response.StatusCode}. " +
+                    $"Response: {responseContent}");
+            }
+
+            return JsonSerializer.Deserialize<JsonElement>(responseContent);
 
 
+        }
+
+
+        public async Task<object?> GetCustomerAsync()
+        {
+            using var request = CreateAuthorizedRequest(HttpMethod.Get, "api/Customers/all");
+            using var response = await _httpClient.SendAsync(request);
+            var responseContent = await response.Content.ReadAsStringAsync();
+
+            if (!response.IsSuccessStatusCode)
+            {
+                throw new HttpRequestException(
+                    $"Unable to retrieve customers. " +
+                    $"Status: {(int)response.StatusCode}. " +
+                    $"Response: {responseContent}");
+            }
+
+            return JsonSerializer.Deserialize<JsonElement>(responseContent);
+        }
+
+
+        public async Task<object?> GetFieldStaffAsync()
+        {
+            using var request = CreateAuthorizedRequest(HttpMethod.Get, "api/User/all");
+            using var response = await _httpClient.SendAsync(request);
+            var responseContent = await response.Content.ReadAsStringAsync();
+
+            if (!response.IsSuccessStatusCode)
+            {
+                throw new HttpRequestException(
+                    $"Unable to retrieve users. " +
+                    $"Status: {(int)response.StatusCode}. " +
+                    $"Response: {responseContent}");
+            }
+
+            return JsonSerializer.Deserialize<JsonElement>(responseContent);
+        }
+
+        public async Task<object?> GetTaskPriorityAsync()
+        {
+            using var request = CreateAuthorizedRequest(HttpMethod.Get, "api/TaskPriority/all");
+            using var response = await _httpClient.SendAsync(request);
+            var responseContent = await response.Content.ReadAsStringAsync();
+
+            if (!response.IsSuccessStatusCode)
+            {
+                throw new HttpRequestException(
+                    $"Unable to retrieve task priorities. " +
+                    $"Status: {(int)response.StatusCode}. " +
+                    $"Response: {responseContent}");
+            }
+
+            return JsonSerializer.Deserialize<JsonElement>(responseContent);
+        }
+
+
+        public async Task<object?> CreateServiceTaskAsync(CreateServiceTaskRequestDto request)
+        {
+            using var httpRequest = CreateAuthorizedRequest(HttpMethod.Post, "api/ServiceTask");
+            
+            httpRequest.Content = new StringContent(
+                JsonSerializer.Serialize(request),
+                System.Text.Encoding.UTF8,
+                "application/json");
+
+            using var response = await _httpClient.SendAsync(httpRequest);
+
+            var responseContent = await response.Content.ReadAsStringAsync();
+
+            if (!response.IsSuccessStatusCode)
+            {
+                throw new HttpRequestException(
+                    $"Unable to create service task. " +
+                    $"Status: {(int)response.StatusCode}. " +
+                    $"Response: {responseContent}");
+            }
+
+            return JsonSerializer.Deserialize<JsonElement>(responseContent);
+
+        }
 
 
 

@@ -28,7 +28,7 @@ namespace FieldStaff.Infrastructure.Repositories
         public async Task<List<StatusTask>> GetAllAsync()
         {
             return await _context.TaskStatuses
-                .Where(x => !x.IsDeleted)
+                .Where(x => !x.IsDeleted && x.IsActive)
                 .OrderBy(x => x.TaskStatusId)
                 .ToListAsync();
         }

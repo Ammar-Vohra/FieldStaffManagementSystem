@@ -14,6 +14,9 @@ namespace FieldStaff.Infrastructure.Persistence.Configurations
             builder.Property(c => c.Title)
                 .HasMaxLength(200)
                 .IsRequired();
+            builder.Property(c => c.PendingOperationData)
+                .HasColumnType("nvarchar(max)")
+                .IsRequired(false);
 
             builder.HasOne(c => c.User)
                 .WithMany()

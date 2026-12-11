@@ -13,6 +13,7 @@ namespace FieldStaff.Domain.Entities
         [Required]
         public string Title { get; set; } = string.Empty;
         public User User { get; set; } = null!;
+        public string? PendingOperationData { get; set; }
         public ICollection<ChatMessage> Messages { get; set; }
             = new List<ChatMessage>();
 

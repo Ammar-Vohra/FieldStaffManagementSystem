@@ -65,10 +65,16 @@ namespace FieldStaff.Application.Features.ServiceTasks
             if (priority == null || !priority.IsActive || priority.IsDeleted)
                 throw new InvalidOperationException("Invalid or inactive task priority.");
 
-            var pendingStatus = await _taskStatusRepository.GetByCodeAsync("PENDING");
+            //var pendingStatus = await _taskStatusRepository.GetByCodeAsync("PENDING");
 
-            if (pendingStatus == null)
-                throw new InvalidOperationException("Pending task status is not configured.");
+            //if (pendingStatus == null)
+            //    throw new InvalidOperationException("Pending task status is not configured.");
+
+            var taskStatus = await _taskStatusRepository.GetByIdAsync(request.TaskStatusId);
+
+            if (taskStatus == null || !taskStatus.IsActive)
+                throw new InvalidOperationException("Invalid or inactive task status");
+
 
             DateTime now = DateTime.UtcNow;
 
@@ -80,7 +86,7 @@ namespace FieldStaff.Application.Features.ServiceTasks
                 CustomerId = request.CustomerId,
                 AssignedStaffId = request.AssignedStaffId,
                 TaskPriorityId = request.TaskPriorityId,
-                TaskStatusId = pendingStatus.TaskStatusId,
+                TaskStatusId = taskStatus.TaskStatusId,
                 ScheduledDate = request.ScheduledDate,
                 IsActive = true,
                 IsDeleted = false,
@@ -93,9 +99,9 @@ namespace FieldStaff.Application.Features.ServiceTasks
             {
                 ServiceTask = serviceTask,
                 OldStatusId = null,
-                NewStatusId = pendingStatus.TaskStatusId,
+                NewStatusId = taskStatus.TaskStatusId,
                 UserId = createdByUserId,
-                Remarks = "Task created with Pending status.",
+                Remarks = $"Task created with {taskStatus.TaskStatusName} status.",
                 CreatedBy = createdByUserId,
                 CreatedAt = now
             };
@@ -123,7 +129,7 @@ namespace FieldStaff.Application.Features.ServiceTasks
                 serviceTask,
                 customer,
                 assignedStaff,
-                pendingStatus,
+                taskStatus,
                 priority);
         }
 

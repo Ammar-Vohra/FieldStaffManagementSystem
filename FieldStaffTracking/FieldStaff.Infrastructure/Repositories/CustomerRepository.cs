@@ -19,7 +19,7 @@ namespace FieldStaff.Infrastructure.Repositories
         {
             return await _context.Customers
                 .AsNoTracking()
-                .Where(c => !c.IsDeleted)
+                .Where(c => !c.IsDeleted && c.IsActive)
                 .OrderBy(c => c.CustomerName)
                 .ToListAsync();
         }
